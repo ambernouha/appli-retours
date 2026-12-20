@@ -2,7 +2,7 @@
    Tout est stocké sur le PDA : données dans localStorage, photos dans IndexedDB. */
 'use strict';
 
-const VERSION = '1.0.1';
+const VERSION = '1.0.2';
 const KEY = 'retours.v1';
 const JDW_RE = /^JDW\d{12}$/;
 const DESTS = ['PARIS', 'LYON'];
@@ -580,6 +580,14 @@ document.addEventListener('change', async ev => {
 
 window.addEventListener('afterprint', () => { document.getElementById('print').innerHTML = ''; });
 window.addEventListener('resize', () => { if (V.view === 'bon') fitApercu(); });
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  // Nouvelle version installée : on recharge une fois pour l'afficher tout de suite
+  const avaitUnSW = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (avaitUnSW && !window.__recharge) { window.__recharge = true; location.reload(); } });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => {
+    r.update();
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') r.update(); });
+  }).catch(() => {});
+}
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
 render();

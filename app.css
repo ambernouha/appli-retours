@@ -83,7 +83,13 @@ a{color:inherit}
   .ptitle{font-weight:700;font-size:13pt;margin:0 0 6pt}
   .pcols{display:flex;gap:14mm;align-items:flex-start}
   .pcols>div{flex:1}
-  .jdwcol{font-family:"Courier New",monospace;font-size:11pt;line-height:1.5}
+  .pcols .ptitle{font-size:15pt}
+  .jdwcol{font-family:"Courier New",monospace;font-size:16pt;font-weight:700;line-height:1.55}
+  .jdwcol span{font-size:11pt;font-weight:400}
+  .pjdw{font-family:"Courier New",monospace;font-size:15pt;font-weight:700}
+  .pband{-webkit-print-color-adjust:exact;print-color-adjust:exact;color:#fff;border-radius:3mm;padding:3mm 6mm;margin-bottom:5mm;display:flex;justify-content:space-between;align-items:center}
+  .pband span{font-size:30pt;font-weight:900;letter-spacing:.02em}
+  .pband small{font-size:13pt;font-weight:700}
   .lyhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:6mm}
   .lyhead .big{font-size:34pt;font-weight:900;color:#D6201A}
   .lyhead .brand{font-size:20pt;font-weight:800;color:#D6201A}

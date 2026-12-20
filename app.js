@@ -2,7 +2,7 @@
    Tout est stocké sur le PDA : données dans localStorage, photos dans IndexedDB. */
 'use strict';
 
-const VERSION = '1.0.0';
+const VERSION = '1.0.1';
 const KEY = 'retours.v1';
 const JDW_RE = /^JDW\d{12}$/;
 const DESTS = ['PARIS', 'LYON'];
@@ -350,14 +350,18 @@ function pushColis(e, p) {
 }
 
 /* ---------------- Bons de livraison ---------------- */
+function bandeau(dest, taille, suite) {
+  const col = dest === 'PARIS' ? '#1D4ED8' : '#C2410C';
+  return `<div class="pband" style="background:${col}"><span>${dest} · ${taille === 'XL' ? 'XL' : 'PETITS COLIS'}</span>${suite ? `<small>${suite}</small>` : ''}</div>`;
+}
 function bonHTML(e, dest, taille) {
   const list = colisDe(e, dest, taille), st = db.settings.station;
   if (dest === 'LYON' && taille === 'XL') {
     const lib = Object.fromEntries(TYPES_LYON);
-    const rows = list.map(c => `<tr><td>${frDate(e.dateDepart)}</td><td>${esc(st)}</td><td>${esc(c.type ? c.type + ' / ' + lib[c.type] : '')}</td><td style="font-family:'Courier New',monospace">${esc(c.jdw)}</td><td>${esc(c.produit)}</td></tr>`);
+    const rows = list.map(c => `<tr><td>${frDate(e.dateDepart)}</td><td>${esc(st)}</td><td>${esc(c.type ? c.type + ' / ' + lib[c.type] : '')}</td><td class="pjdw">${esc(c.jdw)}</td><td>${esc(c.produit)}</td></tr>`);
     while (rows.length < 6) rows.push('<tr><td style="height:22pt"></td><td></td><td></td><td></td><td></td></tr>');
     return `<div class="pg">
-      <div class="lyhead"><span class="big">LYON XL</span><span class="brand">JoyExpress</span></div>
+      ${bandeau(dest, taille, 'JoyExpress · Retour entrepôt Lyon')}
       <table class="pt lyt"><tr><th>Return Lyon Warehouse<br>Return Time</th><th>回收站点<br>station</th><th>单号类型<br>Pickup / Reject /<br>Recycling</th><th>运单号<br>numéro de livraison</th><th>商品名称<br>Product Name</th></tr>${rows.join('')}</table>
       <div class="lysig"><div>站点签字：<br>Station Signature<br><br>发货日期：<br>Date of send : <b>${frDate(e.dateDepart)}</b></div>
       <div>Lyon大件配送组签字：<br>Warehouse Lyon signature<br><br>接收日期：<br>Date of receipt :</div></div>
@@ -367,7 +371,8 @@ function bonHTML(e, dest, taille) {
   const rc = list.filter(c => c.cat === 'RC'), as = list.filter(c => c.cat === 'AS');
   const col = (titre, arr) => `<div><p class="ptitle">${titre} · ${arr.length}</p><div class="jdwcol">${arr.map(c => esc(c.jdw) + (c.produit ? ' – <span style="font-family:Arial">' + esc(c.produit) + '</span>' : '')).join('<br>') || '—'}</div></div>`;
   return `<div class="pg">
-    <div style="display:flex;justify-content:space-between;align-items:baseline"><p class="ptitle">送货单/BON DE LIVRAISON – JOYLOGISTICS</p><p class="ptitle">RETOUR ${dest} · ${LIB_TAILLE[taille].toUpperCase()}</p></div>
+    ${bandeau(dest, taille, 'Retour ' + frDate(e.dateDepart) + ' · ' + list.length + ' colis')}
+    <p class="ptitle">送货单/BON DE LIVRAISON – JOYLOGISTICS</p>
     <table class="pt"><tr><th>Date/日期</th><th>Site expéditeur/发车点</th><th>Numéro du scellé /封签号</th><th>Chauffeur/司机</th><th>Véhicule plaque/车牌号</th></tr>
       <tr><td class="pv" style="height:30pt">${frDate(e.dateDepart)}</td><td class="pv">${esc(st)}</td><td class="pv">${esc(e.scelle)}</td><td></td><td></td></tr></table>
     <div class="pcols" style="margin-top:6mm">
@@ -382,7 +387,7 @@ function bonHTML(e, dest, taille) {
     <table class="pt" style="margin-top:6mm;width:75%"><tr><th>签字（Signature）<br>Fonction</th><th>Nom</th><th>Signature</th><th>Date</th></tr>
       <tr><td style="height:28pt">Chauffeur（司机）</td><td></td><td></td><td></td></tr><tr><td style="height:28pt">Réception / Tri (分拣)</td><td></td><td></td><td></td></tr><tr><td style="height:28pt">Responsable inverse (逆向签字)</td><td></td><td></td><td></td></tr></table>
   </div>
-  <div class="pg"><p class="ptitle">ANNEXE · Liste des colis · Retour ${dest} ${LIB_TAILLE[taille]} · ${frDate(e.dateDepart)} · Scellé ${esc(e.scelle)} · ${list.length} colis</p>
+  <div class="pg">${bandeau(dest, taille, 'Annexe · liste des colis')}<p class="ptitle">${frDate(e.dateDepart)} · Scellé ${esc(e.scelle)} · ${list.length} colis</p>
     <div class="pcols">${col(LIB_TAILLE[taille] + ' RC', rc)}${col(LIB_TAILLE[taille] + ' AS', as)}</div></div>`;
 }
 function imprimer() {

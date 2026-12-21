@@ -2,7 +2,7 @@
    Tout est stocké sur le PDA : données dans localStorage, photos dans IndexedDB. */
 'use strict';
 
-const VERSION = '1.0.2';
+const VERSION = '1.1.0';
 const KEY = 'retours.v1';
 const JDW_RE = /^JDW\d{12}$/;
 const DESTS = ['PARIS', 'LYON'];
@@ -263,9 +263,10 @@ function vTrace() {
     <div class="wa">${esc(texteWA(e))}</div>
     ${s.wa ? '' : '<div class="msg warn"><span>Ajoutez votre numéro WhatsApp dans les réglages (roue dentée sur l\'accueil).</span></div>'}
     <div class="spacer"></div>
-    <button class="btn green" data-act="wa">Envoyer le message sur WhatsApp</button>
-    <div class="grid2"><button class="btn ghost small" data-act="xlsx" data-scope="one">Fichier Excel</button><button class="btn ghost small" data-act="zip">Photos (.zip)</button></div>
-    <p class="hint" style="margin:0;text-align:center">Fichier Excel : on vous propose de l'envoyer (WhatsApp, mail…) ou il est enregistré dans Téléchargements.</p>
+    <button class="btn green" data-act="watout">Tout envoyer sur WhatsApp</button>
+    <p class="hint" style="margin:0;text-align:center">Message + tableau Excel (.csv) + ${nbPhotos(e)} photo${nbPhotos(e) > 1 ? 's' : ''}. Dans la liste qui s'ouvre, touchez WhatsApp puis le contact de la superviseure.</p>
+    <button class="btn ghost small" data-act="wa">Message seul (ouvre directement la conversation)</button>
+    <div class="grid2"><button class="btn ghost small" data-act="xlsx" data-scope="one">Fichier Excel (.xlsx)</button><button class="btn ghost small" data-act="zip">Photos (.zip)</button></div>
   </main>`;
 }
 
@@ -302,7 +303,10 @@ function vReglages() {
 /* ---------------- Rendu ---------------- */
 function render() {
   const views = { home: vHome, scan: vScan, bon: vBon, depart: vDepart, trace: vTrace, histo: vHisto, reglages: vReglages };
+  // garder une saisie de scan en cours si l'écran se redessine (ex. photo enregistrée pendant un scan)
+  const enCours = {}; ['scan', 'charge'].forEach(id => { const i = document.getElementById(id); if (i && i.value && document.activeElement === i) enCours[id] = i.value; });
   document.getElementById('app').innerHTML = (views[V.view] || vHome)();
+  Object.entries(enCours).forEach(([id, v]) => { const i = document.getElementById(id); if (i) { i.value = v; i.focus(); } });
   if (V.view === 'scan' && !pending) { const i = document.getElementById('scan'); if (i) i.focus(); }
   if (V.view === 'depart' && (chargeMsg || !clavier)) { const i = document.getElementById('charge'); if (i && chargeMsg) i.focus(); }
   if (V.view === 'bon') fitApercu();
@@ -317,6 +321,7 @@ function fitApercu() {
 
 /* ---------------- Scan ---------------- */
 function ajouterJDW(raw) {
+  { const i = document.getElementById('scan'); if (i) i.value = ''; }
   const e = envoiOuvert(); if (!e) return;
   const jdw = String(raw || '').trim().toUpperCase().replace(/\s+/g, '');
   if (!jdw) return;
@@ -332,6 +337,7 @@ function ajouterJDW(raw) {
   pushColis(e, { jdw, cat: V.cat });
 }
 function chargerJDW(raw) {
+  { const i = document.getElementById('charge'); if (i) i.value = ''; }
   const e = envoiOuvert(); if (!e) return;
   const jdw = String(raw || '').trim().toUpperCase().replace(/\s+/g, '');
   if (!jdw) return;
@@ -426,6 +432,32 @@ function texteWA(e) {
   } else L.push('', '(départ pas encore validé)');
   if (db.settings.operateur) L.push('Opérateur : ' + db.settings.operateur);
   return L.join('\n');
+}
+const nbPhotos = e => Object.keys(e.photos || {}).length;
+function csvTraca(e) {
+  const q = v => { v = v == null ? '' : String(v); return /[;"\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  const L = [['Date départ', 'N° scellé', 'Plaque', 'Chauffeur', 'N° JDW', 'Destination', 'Catégorie', 'Type', 'Produit', 'Entré en cage le', 'Chargé le', 'État']];
+  e.colis.forEach(c => L.push([frDate(e.dateDepart), e.scelle, e.plaque, e.chauffeur, c.jdw, c.dest, c.taille + ' ' + c.cat, c.type, c.produit, frDateHeure(c.scanLe), c.chargeLe ? frDateHeure(c.chargeLe) : '', c.etat === 'charge' ? 'Chargé' : 'En cage']));
+  (e.nonCharges || []).forEach(c => L.push([frDate(e.dateDepart), e.scelle, e.plaque, e.chauffeur, c.jdw, c.dest, c.taille + ' ' + c.cat, c.type, c.produit, frDateHeure(c.scanLe), '', 'NON CHARGÉ (reporté)']));
+  // ; et BOM UTF-8 : s'ouvre directement dans Excel français
+  return new Blob(['\ufeff' + L.map(r => r.map(q).join(';')).join('\r\n')], { type: 'text/csv' });
+}
+async function toutEnvoyer(e) {
+  const base = `Retours_${e.dateDepart}_${e.scelle || 'sans-scelle'}`;
+  const files = [new File([csvTraca(e)], base + '.csv', { type: 'text/csv' })];
+  for (const [k, id] of Object.entries(e.photos || {})) {
+    const b = await photoGet(id); if (b) files.push(new File([b], `${e.dateDepart}_${e.scelle || 'sans-scelle'}_${k}.jpg`, { type: 'image/jpeg' }));
+  }
+  const text = texteWA(e);
+  const essais = [{ files, text }, { files, text: undefined }, { files: files.slice(0, 1), text }];
+  for (const d of essais) {
+    if (navigator.canShare && navigator.canShare({ files: d.files })) {
+      try { await navigator.share(d.text ? { files: d.files, text: d.text } : { files: d.files }); if (d.files.length < files.length) toast('Photos non jointes : utilisez « Photos (.zip) »'); return; }
+      catch (err) { if (err && err.name === 'AbortError') return; }
+    }
+  }
+  toast('Partage de fichiers impossible sur cet appareil : envoi du message seul');
+  const n = numWA(db.settings.wa); if (n) window.location.href = 'https://wa.me/' + n + '?text=' + encodeURIComponent(text);
 }
 function numWA(n) { let d = String(n || '').replace(/\D/g, ''); if (d.startsWith('00')) d = d.slice(2); if (d.length === 10 && d.startsWith('0')) d = '33' + d.slice(1); return d; }
 
@@ -527,6 +559,7 @@ document.addEventListener('click', async ev => {
       const x = getEnvoi(V.id); return partagerOuTelecharger(classeur([x]), `Retours_${x.dateDepart}_${x.scelle || ''}.xlsx`);
     }
     case 'zip': return zipPhotos(getEnvoi(V.id));
+    case 'watout': return toutEnvoyer(getEnvoi(V.id));
     case 'savereg': {
       const val = id => document.getElementById(id).value.trim(), lst = id => val(id).split(',').map(s => s.trim()).filter(Boolean);
       Object.assign(db.settings, { wa: val('s_wa'), operateur: val('s_op'), station: val('s_st') || 'Marseille-Vitrolles', plaques: lst('s_pl'), chauffeurs: lst('s_ch') });
